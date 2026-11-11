@@ -5,7 +5,7 @@ Setting up Juno is pretty straightforward. It requires three things to be done:
 2. Start the parser.
 
 ## Installing Juno
-In order to install Juno you are required to have [Go 1.21+](https://golang.org/dl/) installed on your machine. Once you have it, the first thing to do is to clone the GitHub repository. To do this you can run
+In order to install Juno you are required to have [Go 1.25.10+](https://golang.org/dl/) installed on your machine. Once you have it, the first thing to do is to clone the GitHub repository. To do this you can run
 
 ```shell
 $ git clone https://github.com/forbole/juno.git
@@ -107,3 +107,42 @@ Then you need to enable and start the service:
 $ sudo systemctl enable juno
 $ sudo systemctl start juno
 ```
+
+## Cosmos SDK v0.54.3 local sources
+
+The local source uses `github.com/cosmos/cosmos-sdk/store/v2` v2.0.0 and
+`cosmossdk.io/log/v2` v2.1.0, matching vvtxchain's SDK v0.54.3 application.
+See the [SDK v0.54 upgrade guide](https://github.com/cosmos/cosmos-sdk/blob/v0.54.3/UPGRADING.md).
+
+For a chain-specific indexer using an initialized vvtxchain application (`app`),
+mount the registered runtime stores before loading state:
+
+```go
+source, err := local.NewSource(nodeHome, app.AppCodec())
+if err != nil {
+    return err
+}
+if err := source.MountStores(app); err != nil {
+    return err
+}
+if err := source.InitStores(); err != nil {
+    return err
+}
+ctx, err := source.LoadHeight(height)
+```
+
+`MountStores` uses `app.GetStoreKeys()` and preserves the exact key instances
+used by the keepers. It mounts persistent, transient, memory, and object stores,
+including vvtxchain's EVM object store. Use it instead of the individual
+reflection-based mounting methods for the same application.
+
+`nodeHome` must contain the node's `config/config.toml`, `data/application.db`,
+and configured CometBFT block database. Local access requires exclusive access
+to the database files (for example, a stopped node or an offline copy). Historical
+queries require the requested application state version to remain available.
+
+When constructing a local `Node`, pass `app.TxConfig()` and `app.AppCodec()` so
+transaction decoding uses vvtxchain's registered interfaces, including its EVM
+messages and Ethereum signing keys. The generic Juno CLI does not construct a
+vvtxchain application; this integration belongs in the chain-specific indexer.
+These SDK changes do not add Ethereum JSON-RPC receipt or log indexing.
